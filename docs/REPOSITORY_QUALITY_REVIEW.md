@@ -1,38 +1,39 @@
 # SONORA Repository Quality Review
 
 **Review date:** 2026-12-26  
-**Reviewed branch:** `main`  
-**Review type:** Static source and repository-configuration review
+**Reviewed branch:** `perf/audio-memory-and-ci`  
+**Review type:** Static source review plus GitHub Actions configuration review
 
-## Scorecard
+## Updated scorecard
 
-| Area | Score | Notes |
+| Area | Score | Evidence / remaining gap |
 |---|---:|---|
 | Product scope and feature completeness | 8.5/10 | Playback, playlists, queue, favorites, search, EQ, local import and generated catalog are present. |
-| Code organization | 7.5/10 | Audio, UI components, data, types and utility logic are separated; the main application component remains large. |
-| Audio lifecycle and resource management | 7/10 before this branch | Generated WAV object URLs were cached for the whole session without teardown cleanup. |
-| Test coverage | 6.5/10 | Utility and catalog tests exist; browser audio, component interactions and persistence edge cases are not covered. |
-| Build and delivery automation | 4/10 before this branch | No CI workflow or dependency lockfile was present in the repository tree. |
-| Accessibility and responsive UI | 7.5/10 | Semantic controls and responsive layouts are present; a full keyboard and screen-reader audit is still needed. |
-| Performance | 6.5/10 | Artwork uses repeated SVG filters; generated WAV synthesis runs synchronously on the main thread. |
+| Code organization | 7.5/10 | Audio, UI, data, types and utility logic are separated; `App.tsx` remains large. |
+| Audio lifecycle and resource management | 8/10 | Generated audio URLs now use a bounded three-entry LRU cache and are revoked on eviction or engine teardown. |
+| Test coverage | 6.5/10 | Utility/catalog tests exist; browser audio, component interactions and persistence recovery need coverage. |
+| Build and delivery automation | 7/10 | CI now runs tests, type-check and production build; no committed lockfile means dependency installs are not fully reproducible. |
+| Accessibility and responsive UI | 7.5/10 | Semantic controls and responsive layouts exist; a full keyboard and screen-reader audit is still needed. |
+| Performance | 7/10 | Audio cache memory is bounded. WAV synthesis still runs synchronously on the main thread; no Lighthouse or browser profiling result is available. |
 
-**Overall static-review score: 7.0/10.** This is a source-review estimate, not a Lighthouse score or a verified production test result.
+**Updated static-review estimate: 7.4/10.** This is not a Lighthouse score, runtime benchmark, or guarantee of a 10/10 result.
 
-## Changes on `perf/audio-memory-and-ci`
+## Verified improvements in this branch
 
-1. Added `releaseGeneratedTrackAudioUrls()` to revoke cached generated WAV object URLs.
-2. Updated audio-engine teardown to clear the media source, close the Web Audio context and release generated audio URLs.
-3. Added a GitHub Actions workflow to run unit tests, TypeScript checks and a production build on pushes and pull requests.
+1. Added teardown cleanup for generated WAV object URLs and the Web Audio context.
+2. Limited generated audio URL caching to the three most recently used tracks; evicted URLs are revoked.
+3. Made CI independent of a missing npm lockfile cache and added a timeout and concurrency control.
+4. Added automated commands for unit tests, TypeScript checking and production build.
 
-## Highest-priority remaining work
+## Remaining high-priority work
 
-- Move WAV synthesis into a Web Worker so track generation does not block the UI thread.
-- Add a package lockfile and switch CI to `npm ci` for deterministic installs.
-- Add browser-level tests for playback, seeking, queue transitions, local-file import and storage recovery.
-- Profile large playlist views and reduce repeated SVG filter cost; use React profiling and Lighthouse before claiming performance gains.
-- Split stateful playback logic from the large `App.tsx` component and consider memoizing stable track rows after measuring render cost.
-- Add a deployment preview and verify the production build in the target hosting environment.
+- Move WAV synthesis into a Web Worker to prevent long generation loops from blocking the UI.
+- Commit a reviewed `package-lock.json` and switch CI from `npm install` to `npm ci`.
+- Add browser tests for playback, seeking, queue transitions, local-file import and storage recovery.
+- Profile playlist rendering and SVG artwork filters; use React Profiler and Lighthouse before claiming measured performance gains.
+- Split playback state/handlers out of the large `App.tsx` component after profiling.
+- Verify the production build and playback in the target hosting environment.
 
 ## Verification status
 
-The source changes and workflow configuration have been committed to this review branch. The GitHub Actions workflow must run on GitHub before test, type-check or build status can be reported as passing. No Lighthouse score or browser-runtime performance benchmark is claimed by this report.
+The initial CI run failed during Node setup because the npm cache could not find a lockfile; dependency installation, tests, type-check and build were skipped. The workflow fix is intended to remove that setup blocker. The updated workflow must complete successfully before the repository can be described as passing CI. No browser-runtime benchmark is claimed.
