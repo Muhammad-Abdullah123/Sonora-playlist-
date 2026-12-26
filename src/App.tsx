@@ -94,6 +94,7 @@ export default function App() {
   const engineRef = useRef<SonoraAudioEngine | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const localAudioUrlsRef = useRef<string[]>([]);
 
   // Refs to read latest values inside audio event listeners without tearing down engine
   const stateRef = useRef({
@@ -260,6 +261,8 @@ export default function App() {
       audio.removeEventListener('ended', onEnded);
       engine.destroy();
       engineRef.current = null;
+      localAudioUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      localAudioUrlsRef.current = [];
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -426,6 +429,7 @@ export default function App() {
       const imported: Track[] = files.map((file, idx) => {
         const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
         const url = URL.createObjectURL(file);
+        localAudioUrlsRef.current.push(url);
         return {
           id: `local-${Date.now()}-${idx}`,
           title: cleanTitle || 'Imported Track',
@@ -501,9 +505,11 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const isTyping =
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      const isTyping = Boolean(
+        target?.closest(
+          'input, textarea, select, button, a, summary, [contenteditable="true"], [role="button"], [role="slider"]'
+        )
+      );
 
       if (e.key === 'Escape') {
         setEqOpen(false);
