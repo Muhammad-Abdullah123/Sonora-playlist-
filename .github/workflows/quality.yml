@@ -9,10 +9,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: sonora-quality-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     name: Test, type-check and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,8 +25,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          # No lockfile is committed yet; disable setup-node's lockfile-based cache.
+          cache: ''
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
       - name: Run unit tests
         run: npm test
       - name: Type-check
