@@ -31,7 +31,7 @@ function encodeStereoWav(left: Float32Array, right: Float32Array, sampleRate: nu
   writeString(view, 8, 'WAVE');
   writeString(view, 12, 'fmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); // PCM
+  view.setUint16(20, 1, true);
   view.setUint16(22, numChannels, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * numChannels * bytesPerSample, true);
@@ -53,6 +53,19 @@ function encodeStereoWav(left: Float32Array, right: Float32Array, sampleRate: nu
 }
 
 const audioUrlCache = new Map<string, string>();
+const MAX_CACHED_TRACK_AUDIO_URLS = 3;
+
+/**
+ * Release generated WAV object URLs when the player is torn down.
+ * The cache is intentionally small so browsing the catalog cannot retain every
+ * generated audio Blob for the lifetime of the tab.
+ */
+export function releaseGeneratedTrackAudioUrls(): void {
+  for (const url of audioUrlCache.values()) {
+    URL.revokeObjectURL(url);
+  }
+  audioUrlCache.clear();
+}
 
 /**
  * Generates a warm, atmospheric stereo musical loop encoded as a real WAV Blob URL
@@ -60,7 +73,12 @@ const audioUrlCache = new Map<string, string>();
  */
 export function getOrGenerateTrackAudioUrl(trackId: string, durationSec: number, preset: SynthPreset): string {
   const existing = audioUrlCache.get(trackId);
-  if (existing) return existing;
+  if (existing) {
+    // Refresh insertion order to keep frequently replayed tracks in the small LRU cache.
+    audioUrlCache.delete(trackId);
+    audioUrlCache.set(trackId, existing);
+    return existing;
+  }
 
   const sampleRate = 16000;
   const safeDuration = Math.max(90, Math.min(180, Math.round(durationSec)));
@@ -93,7 +111,6 @@ export function getOrGenerateTrackAudioUrl(trackId: string, durationSec: number,
       const tGlobal = i / sampleRate;
       const barFrac = tLocal / barDur;
 
-      // Smooth fade envelope for chord transitions
       const env =
         preset.style === 'lofi' || preset.style === 'acoustic'
           ? Math.min(1, tLocal / 0.18) * Math.exp(-tLocal * (preset.style === 'acoustic' ? 1.05 : 0.55))
@@ -116,7 +133,6 @@ export function getOrGenerateTrackAudioUrl(trackId: string, durationSec: number,
       left[i] += padL * norm * padGain * env;
       right[i] += padR * norm * padGain * env;
 
-      // 2. Warm sub / bassline
       const bassEnv =
         preset.style === 'electronic'
           ? Math.pow(0.5 + 0.5 * Math.cos(2 * Math.PI * (tLocal / beatDur) - Math.PI), 0.7) * 0.7 + 0.3
@@ -192,7 +208,6 @@ export function getOrGenerateTrackAudioUrl(trackId: string, durationSec: number,
     }
   }
 
-  // Subtle ambient vinyl/rain air bed for Lo-Fi and Chill
   if (preset.style === 'lofi' || preset.style === 'chill') {
     const bedLevel = preset.style === 'lofi' ? 0.012 : 0.007;
     let prevL = 0;
@@ -212,14 +227,12 @@ export function getOrGenerateTrackAudioUrl(trackId: string, durationSec: number,
     }
   }
 
-  // Simple stereo ping-pong echo delay (adds lush studio depth)
   const delaySamples = Math.floor(beatDur * 0.75 * sampleRate);
   for (let i = delaySamples; i < totalSamples; i += 1) {
     left[i] += right[i - delaySamples] * 0.22;
     right[i] += left[i - delaySamples] * 0.18;
   }
 
-  // Master soft fade-in/out & gentle soft limiter
   const fadeIn = Math.floor(0.25 * sampleRate);
   const fadeOut = Math.floor(1.2 * sampleRate);
   for (let i = 0; i < totalSamples; i += 1) {
@@ -233,5 +246,14 @@ export function getOrGenerateTrackAudioUrl(trackId: string, durationSec: number,
   const blob = encodeStereoWav(left, right, sampleRate);
   const url = URL.createObjectURL(blob);
   audioUrlCache.set(trackId, url);
+
+  while (audioUrlCache.size > MAX_CACHED_TRACK_AUDIO_URLS) {
+    const oldestEntry = audioUrlCache.entries().next();
+    if (oldestEntry.done) break;
+    const [oldestTrackId, oldestUrl] = oldestEntry.value;
+    audioUrlCache.delete(oldestTrackId);
+    URL.revokeObjectURL(oldestUrl);
+  }
+
   return url;
 }
