@@ -55,6 +55,17 @@ function encodeStereoWav(left: Float32Array, right: Float32Array, sampleRate: nu
 const audioUrlCache = new Map<string, string>();
 
 /**
+ * Release generated WAV object URLs when the player is torn down.
+ * The cache is intentionally retained during a session so replaying tracks is instant.
+ */
+export function releaseGeneratedTrackAudioUrls(): void {
+  for (const url of audioUrlCache.values()) {
+    URL.revokeObjectURL(url);
+  }
+  audioUrlCache.clear();
+}
+
+/**
  * Generates a warm, atmospheric stereo musical loop encoded as a real WAV Blob URL
  * for playback inside a standard HTML5 Audio element.
  */
