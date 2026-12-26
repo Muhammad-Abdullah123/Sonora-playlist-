@@ -1,5 +1,5 @@
 import type { EqSettings, Track } from '../types/music';
-import { getOrGenerateTrackAudioUrl } from './synthEngine';
+import { getOrGenerateTrackAudioUrl, releaseGeneratedTrackAudioUrls } from './synthEngine';
 
 /**
  * Reusable HTML5 Audio + Web Audio API 3-band EQ & frequency analyser engine.
@@ -140,6 +140,9 @@ export class SonoraAudioEngine {
     }
     if (this.audioCtx) {
       void this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
     }
+    // The media element no longer references generated blobs, so they can be released.
+    releaseGeneratedTrackAudioUrls();
   }
 }
