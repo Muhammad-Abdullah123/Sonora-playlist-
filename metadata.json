@@ -1,0 +1,6 @@
+{
+  "name": "SONORA",
+  "description": "A premium dark crystal-glass interactive music player with real audio playback, playlists, equalizer, and local audio import.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
